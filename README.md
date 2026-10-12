@@ -1,22 +1,18 @@
 # Autonomous Precision Landing on a Dynamic Platform
 
-Intra IIT Tech Meet 1.0 | Track: UAV Dynamics & Autonomous Systems
+A quadrotor uses a downward-facing camera to find a moving rover, match its speed and land on its ArUco marker. The controller runs at 240 Hz in PyBullet and cuts motor power at touchdown.
 
-A single-file, vision-based flight controller (`controller.py`) that finds a moving ground rover with a downward camera, tracks it, descends onto it and cuts the motors at touch-down. It runs at 240 Hz inside the provided PyBullet arena and returns the four rotor forces in Newtons.
+[Read the technical report (PDF)](./Landing_Controller_Report_Final.pdf) · [Watch the full demo (MP4)](./demo_video.mp4)
 
-## Contents of the submission
+[![Accelerated simulation showing the quadrotor tracking and descending toward the moving rover](./demo-preview.gif)](./demo_video.mp4)
+
+## Project files
 
 | File | Purpose |
 |---|---|
-| `controller.py` | The submitted controller (`FlightController.calculate_forces`). |
-| `eval_landing.py` | Auxiliary batch evaluator used for the report. It does not modify the controller or the arena. |
-| `README.md` | This file. |
-| `Landing_Controller_Report_Final.pdf` | Technical report (maths, block diagrams, vision pipeline, state machine, tuning, edge cases, validation). |
-| Demo video | Link below. |
-
-## Demo video
-
-> **[PASTE DEMO VIDEO LINK HERE]**
+| [controller.py](controller.py) | Marker detection, rover tracking and flight control |
+| [local_arena_wind.py](local_arena_wind.py) | PyBullet simulation with wind disturbances |
+| [eval_landing.py](eval_landing.py) | Batch evaluation and telemetry plots |
 
 ## Dependencies
 
@@ -52,7 +48,7 @@ Do not install `opencv-python` alongside `opencv-contrib-python`; the two confli
 
 ## Running
 
-Place `controller.py` in the same folder as the arena script (`local_arena_wind.py` here), then run the arena:
+From the repository root, run the simulation:
 
 ```bash
 python local_arena_wind.py
@@ -69,7 +65,7 @@ python eval_landing.py --runs 40 --workers 4               # more runs, parallel
 
 Outputs are written to `./eval_out/` (`results.csv`, `summary.json`, `report_tables.md`, `run0_telemetry.png`). The evaluator runs headless with the `tiny` camera renderer and randomises start position, rover phase and wind seed.
 
-## Solution overview
+## How the controller works
 
 Pipeline, executed every 1/240 s:
 
@@ -81,22 +77,9 @@ Pipeline, executed every 1/240 s:
 6. **Landing state machine.** `SEARCH` (spiral) → `TRACK` (synchronised tracking) → `DESCEND` → `LANDED` (emergency motor cut-off). `BLIND_DESCEND` is an added, committed sub-phase for the last metres if the marker leaves the camera's view.
 7. **Descent profile.** `v_down(h) = min(0.25 + 2.5 h, 1.5)` m/s, which approaches about 0.28 m/s at the cut-off height (`Z_CUT` = 0.156 m). A landing-cone gate slows the descent when the horizontal error grows.
 
-## Compliance with the problem statement
-
-| Requirement (PS) | Where addressed |
-|---|---|
-| Detect the ArUco marker with `cv2.aruco` on the downward RGB feed | `_detect_corners`, `_vision` |
-| Transform pixel data and telemetry into 3D relative tracking metrics | `_pixels_to_plane`, `RoverKF` |
-| Cascaded control outputting four rotor forces in Newtons | `calculate_forces` |
-| State machine: Search → Tracking → Descent → Motor cut-off | `FlightController` states |
-| Impact velocity above -0.65 m/s and chassis tilt at most 30° | Descent profile and tilt clamps |
-| Only `controller.py` is required for the arena | The arena imports `FlightController` from it |
-
 ## Results and validation
 
-**In the provided arena.** With the default arena settings the controller tracks the rover and lands successfully with the motors cut at touch-down. The representative default-arena run is shown as Figure 13 in the report (contact speed and tilt within the limits).
-
-**In a more rigorous evaluation.** The report evaluates the controller in a harder setting than the provided arena: randomised start position, rover phase and wind seed, plus stress scenarios (far start, camera dropout, low-altitude blackout). There it succeeds in most runs but **not always**:
+Figure 13 in the [technical report](./Landing_Controller_Report_Final.pdf) shows a successful landing with the default settings. The batch evaluation randomised the starting position, rover phase and wind seed. Three additional scenarios tested how the controller handled a distant start and loss of camera input.
 
 | Scenario | Success |
 |---|---|
@@ -105,7 +88,7 @@ Pipeline, executed every 1/240 s:
 | 1 s camera dropout during tracking | 5/6 |
 | Permanent blackout below 1.0 m | 5/6 |
 
-Nominal touch-down speed averaged 0.28 m/s (worst 0.60 m/s against the 0.65 m/s limit), and chassis tilt at touch-down was at most 17.7°. The remaining misses were not root-caused within the available time; details and the worst-case figures are in Section 10 of the report.
+Nominal touch-down speed averaged 0.28 m/s (worst 0.60 m/s against the 0.65 m/s limit), and chassis tilt at touch-down was at most 17.7°. Section 10 of the report details the worst cases. The causes of the failed runs remain unresolved.
 
 ## Known limitations
 
